@@ -14,11 +14,18 @@ Baki means “what remains” in Bengali. The clock leaves that part to you.
   <img src="screenshots/baki-dark.png" width="48%" alt="Dark appearance showing 2% remaining, with the panel clock hidden">
 </p>
 
-## Time Travel
+## Explore the year
 
-Click **Time Travel**, press **T**, or hold **Option** while hovering over the grid. See how far a date is from today in local calendar days. Exact multiples of seven days from two weeks onward appear as weeks. Click a day to pin it and use the arrow keys to explore. Escape returns to the live view.
+Hover over a date to enlarge its week. **Click a date** to pin it and see how far it is from today. To see that distance as you hover, turn on the clock with the curved arrow beside Copy date.
 
-<p align="center"><img src="screenshots/time-travel.png" width="426" alt="Time Travel highlights a date 43 days ago and enlarges the chosen week."></p>
+**Drag from one date to another** to count the calendar days between them. Release to keep the range. You can also click and drag in the enlarged week.
+
+<p align="center">
+  <img src="screenshots/pinned-date.png" width="48%" alt="November 14 is pinned, 43 days before December 27. Its week is enlarged below the grid.">
+  <img src="screenshots/date-range.png" width="48%" alt="A highlighted range from November 14 to December 11 shows the dates are 27 days apart.">
+</p>
+
+Use ↑ and ↓ to move the pinned date or range endpoint by a day, or ← and → to move it by a week. Press Escape or choose Today to return to the live view.
 
 ## Using baki
 
@@ -29,11 +36,8 @@ Click the clock to open the year. Each column runs Monday to Sunday. The outline
 - Hover over the percentage for two decimal places. The remaining percentage appears in vermilion. Reopening the panel restores elapsed time.
 - Double-click the heading or percentage, or press R, to highlight the remaining part of the year. The two figures add up to 100% at the selected precision. The menu bar always shows elapsed time.
 - The gear menu lets you select zero, one or two decimal places under Year percentage. Use **Show time in panel** to show or hide the clock beside the date without changing the menu bar. The panel follows macOS appearance changes, including Auto.
-- Hover or drag across the grid to inspect dates at the current local time. Click to pin one. The enlarged week beneath the grid offers seven larger targets.
-- Hold a day for 350 ms, then drag to measure the gap in calendar days. Release to keep the range. Arrow keys adjust the endpoint.
 - Scroll or press Page Up or Page Down to explore another year. February 29 moves to February 28 and returns in leap years. The menu bar stays live.
 - At local midnight on January 1, an open live panel clears the grid in a short cascade. There is no notification or replay. Reduce Motion skips the cascade and the flip animation.
-- Use ↑ and ↓ for a day or ← and → for a week. Press Escape or choose Today to reset.
 - Use Copy date or ⌘C for YYYY-MM-DD. Settings offers additional formats, menu bar controls and Quit.
 
 The app uses AppKit and a one-shot timer. With the default settings and panel closed, it wakes for the next percentage point or midnight. It pauses on display sleep. No account or network access is needed.
@@ -54,6 +58,14 @@ To verify AppKit startup and menu construction from a logged-in desktop, quit th
 ```sh
 "./baki.app/Contents/MacOS/baki" --smoke-test
 ```
+
+## Acknowledgements
+
+Thank you to **Leon Do** and **Randy M. Daniel** for [SubClock](https://betalist.com/startups/subclock), the Mac menu bar clock that inspired baki. SubClock made the menu bar feel personal by letting you choose which parts of the date and time to show and which typeface to use.
+
+Leon & Randy, please give me a shout if you want me to take this down or adjust anything at all!
+
+SubClock © 2020 Leon Do. All rights reserved.
 
 ## Design research
 
