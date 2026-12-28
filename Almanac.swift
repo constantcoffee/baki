@@ -23,6 +23,16 @@ struct Year {
 
 }
 
+// The panel draws the label with its number so both share the same transition.
+final class PerspectiveButton: NSButton {
+  override func mouseMoved(with event: NSEvent) {
+    superview?.mouseMoved(with: event)
+  }
+  override func resetCursorRects() {
+    addCursorRect(bounds, cursor: .pointingHand)
+  }
+}
+
 final class Almanac: NSView, NSViewToolTipOwner {
   var year = Year(Date())
   var pin: Int?, hover: Int?, start: Int?
@@ -37,18 +47,18 @@ final class Almanac: NSView, NSViewToolTipOwner {
     fmt(showTime ? "EEE, MMM d  ·  HH:mm" : "EEE, MMM d", date, calendar)
   }
   var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
-  var ink: NSColor { NSColor(white: dark ? 0.94 : 0.11, alpha: 1) }
-  var muted: NSColor { NSColor(white: dark ? 0.73 : 0.35, alpha: 1) }
-  var red: NSColor {
-    dark
-      ? NSColor(srgbRed: 1, green: 0.45, blue: 0.28, alpha: 1)
-      : NSColor(srgbRed: 0.79, green: 0.21, blue: 0.07, alpha: 1)
+  private func dye(_ light: Int, _ night: Int) -> NSColor {
+    let rgb = dark ? night : light
+    return NSColor(srgbRed: CGFloat(rgb >> 16) / 255,
+                   green: CGFloat((rgb >> 8) & 255) / 255,
+                   blue: CGFloat(rgb & 255) / 255, alpha: 1)
   }
-  var paper: NSColor {
-    dark
-      ? NSColor(srgbRed: 0.102, green: 0.10, blue: 0.094, alpha: 1)
-      : NSColor(srgbRed: 0.98, green: 0.967, blue: 0.925, alpha: 1)
-  }
+  var ink: NSColor { dye(0x203C52, 0xB3D2DF) }
+  var muted: NSColor { dye(0x52606A, 0xA7B5BA) }
+  var red: NSColor { dye(0xC53613, 0xFF7950) }
+  var madder: NSColor { dye(0xA43D31, 0xEE9479) }
+  var paper: NSColor { dye(0xF8F3E7, 0x171E22) }
+
   override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
     relativeButton.contentTintColor = relativeHover ? red : .labelColor
@@ -56,10 +66,30 @@ final class Almanac: NSView, NSViewToolTipOwner {
   }
   let headerCenter: CGFloat = 25
   let titleArea = NSRect(x: 350, y: 7, width: 64, height: 36)
-  let numberArea = NSRect(x: 16, y: 43, width: 243, height: 66)
+  let numberArea = NSRect(x: 16, y: 43, width: 264, height: 66)
   let relativeButton = NSButton()
   var relativeHover = false
+  let perspective = PerspectiveButton()
   var expanded = false
+  var amount: Percentage { Percentage(year.span, selection, expanded ? 2 : digits) }
+  // Each readout carries its own caption. The shared button never moves.
+  func readoutLayout(_ value: String) -> (size: CGFloat, labelX: CGFloat) {
+    func labelX(at size: CGFloat) -> CGFloat {
+      let width = (value as NSString).size(withAttributes: [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold), .kern: -2
+      ]).width
+      return 21 + ceil(width) + 7
+    }
+    let x = labelX(at: 55)
+    return x > 224 ? (48, labelX(at: 48)) : (55, x)
+  }
+  func positionPerspective() {
+    perspective.frame = numberArea
+    let action = remaining ? "Show year so far" : "Show year remaining"
+    guard perspective.accessibilityLabel() != action else { return }
+    perspective.toolTip = action + " (R)"
+    perspective.setAccessibilityLabel(action)
+  }
   var rollover: Double?
   var phase: Double = 0
   static func relative(_ date: Date, to now: Date, calendar c: Calendar) -> String {
@@ -150,6 +180,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
     }
     let from = phase
     let to: Double = remaining ? 1 : 0
+    let duration = max(0.1, 0.40 * abs(to - from))
     let begin = ProcessInfo.processInfo.systemUptime
     let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] t in
       guard let self else {
@@ -157,11 +188,11 @@ final class Almanac: NSView, NSViewToolTipOwner {
         return
       }
       let elapsed = ProcessInfo.processInfo.systemUptime - begin
-      if elapsed >= 0.2 || self.window?.isVisible != true {
+      if elapsed >= duration || self.window?.isVisible != true {
         self.stopMotion()
         return
       }
-      self.phase = from + (to - from) * elapsed / 0.2
+      self.phase = from + (to - from) * elapsed / duration
       self.needsDisplay = true
     }
     animation = timer
@@ -221,10 +252,15 @@ final class Almanac: NSView, NSViewToolTipOwner {
   override var acceptsFirstResponder: Bool { true }
   init() {
     super.init(frame: NSRect(x: 0, y: 0, width: 426, height: 303))
+    perspective.title = ""
+    perspective.isBordered = false
+    perspective.isTransparent = true
+    perspective.target = self
+    perspective.action = #selector(flip)
+    addSubview(perspective)
+    positionPerspective()
     relativeButton.setButtonType(.toggle)
-    for area in [titleArea, numberArea] {
-      addToolTip(area, owner: self, userData: nil)
-    }
+    addToolTip(titleArea, owner: self, userData: nil)
     for (b, title, icon, x, action) in [
       (NSButton(), "Today", "calendar", 12, #selector(today)),
       (copyButton, "Copy date (⌘C)", "clipboard", 48, #selector(copyDay)),
@@ -280,6 +316,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
     changed()
   }
   func changed() {
+    positionPerspective()
     relativeButton.state = relativeHover ? .on : .off
     relativeButton.contentTintColor = relativeHover ? red : .labelColor
     needsDisplay = true
@@ -339,7 +376,9 @@ final class Almanac: NSView, NSViewToolTipOwner {
   }
   override func mouseMoved(with e: NSEvent) {
     let p = point(e)
-    let precise = numberArea.contains(p)
+    // Keep precision stable as the pointer crosses from the number onto its label.
+    let precise = numberArea.contains(p) &&
+      (expanded || p.x < readoutLayout(amount.text(remaining: remaining)).labelX - 6)
     if precise != expanded {
       expanded = precise
       needsDisplay = true
@@ -378,7 +417,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
   }
   override func mouseDown(with e: NSEvent) {
     let p = point(e)
-    if e.clickCount == 2 && (titleArea.contains(p) || numberArea.contains(p)) {
+    if e.clickCount == 2 && titleArea.contains(p) {
       flip()
       return
     }
@@ -463,36 +502,52 @@ final class Almanac: NSView, NSViewToolTipOwner {
     text("বাকি", 24, 14, 21, red, .bold)
     text("baki", 75, 15, 19, ink, .bold)
     text(fmt("yyyy", d, c), 402, headerCenter - 7.5, 12, muted, .semibold, true)
-    let amount = Percentage(year.span, d, expanded ? 2 : digits)
-    let mix = phase * phase * (3 - 2 * phase)
+    let ink = self.ink
+    let progress = min(1, max(0, (phase - 0.28) / 0.44))
+    let mix = progress * progress * (3 - 2 * progress)
+    let amount = self.amount
+    func readout(_ value: String, left: Bool, offset: CGFloat) {
+      let layout = readoutLayout(value)
+      text(value, 21, 96 - layout.size + offset, layout.size, left ? madder : ink, .semibold)
+      let labelColor = left ? madder : muted
+      text(left ? "left" : "so far", layout.labelX, 80 + offset, 14, labelColor)
+    }
     NSGraphicsContext.saveGraphicsState()
     NSBezierPath(rect: numberArea).addClip()
     if let rollover {
       let t = min(1, rollover * 2.5)
-      text(
-        Percentage(year.span, year.span.end.addingTimeInterval(-1), digits).text(), 21, 41 - 66 * t,
-        55, ink, .semibold)
-      text(amount.text(), 21, 41 + 66 * (1 - t), 55, ink, .semibold)
-    } else if phase < 1 {
-      text(amount.text(), 21, 41 - 66 * mix, 55, ink, .semibold)
+      let last = Percentage(year.span, year.span.end.addingTimeInterval(-1), digits)
+      readout(last.text(), left: false, offset: -66 * t)
+      readout(amount.text(), left: false, offset: 66 * (1 - t))
+    } else {
+      if phase < 1 { readout(amount.text(), left: false, offset: -66 * mix) }
+      if phase > 0 { readout(amount.text(remaining: true), left: true, offset: 66 * (1 - mix)) }
     }
-    if phase > 0 { text(amount.text(remaining: true), 21, 41 + 66 * (1 - mix), 55, red, .semibold) }
     NSGraphicsContext.restoreGraphicsState()
     let week = "Week \(c.component(.weekOfYear, from: d))" + suffix
     let date = Self.dateLine(d, c, showTime: showTime)
     text("Day \(selected+1) of \(year.count)", 402, 48, 14, ink, .semibold, true)
     text(week, 402, 67, 12, muted, .medium, true)
     text(date, 402, 85, 12, muted, .medium, true)
-    NSColor(white: dark ? 0.27 : 0.8, alpha: 1).setFill()
+    dye(0xD8D2C5, 0x3E494C).setFill()
     for y in [113, 251] { NSRect(x: 24, y: y, width: 378, height: 1).fill() }
-    let ink = self.ink
-    let faint = NSColor(white: dark ? 0.29 : 0.78, alpha: 1)
+    let faint = dye(0xD5CFC0, 0x414C50)
     let ref = browsing ? (pin ?? year.index) : year.index
     let accent = red
-    let palette =
-      rollover == nil && (phase == 0 || phase == 1)
-      ? [faint, ink]
-      : (0...32).map { faint.blended(withFraction: CGFloat($0) / 32, of: ink) ?? ink }
+    let marker = accent.blended(withFraction: mix, of: ink) ?? accent
+    let outline = ink.blended(withFraction: mix, of: accent) ?? ink
+    let rangeInk = remaining ? ink : accent
+    // Neel uses one shade per group at rest. Only the inversion varies by position.
+    let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    let indigo = dye(0x142E46, 0x789FB8).blended(
+      withFraction: 0.5, of: dye(contrast ? 0x396379 : 0x416D82, 0xB9DFE9)) ?? ink
+    let clay = dye(0x93392F, 0xCB735F).blended(
+      withFraction: 0.5, of: dye(contrast ? 0xBC5842 : 0xC76549, 0xF3A889)) ?? madder
+    let blooming = rollover == nil && phase > 0 && phase < 1
+    // Only the moving boundary carries wet pigment. Phase alone determines
+    // the color so reversing a flip retraces the bloom without a flash.
+    let blueDye = dye(0x12639C, 0x62C3E4)
+    let redDye = dye(0xDF5226, 0xFF9166)
     for i in 0..<year.count {
       let col = (i + year.offset) / 7
       let row = (i + year.offset) % 7
@@ -500,16 +555,29 @@ final class Almanac: NSView, NSViewToolTipOwner {
       let y = plot.minY + CGFloat(row) * 11 + 5.5
       let cell = NSRect(x: x - 2.3, y: y - 3.4, width: 4.6, height: 6.8)
       let active = i == ref
-      let local = min(1, max(0, (phase - 0.55 * Double(i) / Double(year.count - 1)) / 0.45))
-      let wave = local * local * (3 - 2 * local)
-      var density = i < ref ? 1 - wave : wave
+      let marked = anchor.map { (min($0, selected)...max($0, selected)).contains(i) } ?? false
+      let fill: NSColor
       if let rollover {
         let progress = min(1, max(0, (rollover - 0.77 * Double(i) / Double(year.count - 1)) / 0.23))
-        density = 1 - progress * progress * (3 - 2 * progress)
+        let fade = progress * progress * (3 - 2 * progress)
+        fill = indigo.blended(withFraction: fade, of: faint) ?? faint
+      } else if blooming {
+        let across = Double(col) / Double(year.columns - 1)
+        let edge = Double(row - 3) / 3
+        let delay = 0.57 * across + 0.105 * edge * edge
+        let t = min(1, max(0, (phase - delay) / 0.325))
+        let wave = t * t * (3 - 2 * t)
+        let from = i < ref ? indigo : faint
+        let to = i < ref ? faint : clay
+        let base = from.blended(withFraction: wave, of: to) ?? from
+        // Each side blooms in its own dye instead of mixing to a muddy midpoint.
+        let pigment = i < ref ? blueDye : redDye
+        let wet = 4 * wave * (1 - wave)
+        fill = base.blended(withFraction: 0.96 * wet, of: pigment) ?? base
+      } else {
+        fill = remaining ? (i > ref ? clay : faint) : (i < ref ? indigo : faint)
       }
-      let marked = anchor.map { (min($0, selected)...max($0, selected)).contains(i) } ?? false
-      (active || marked ? accent : palette[Int((density * Double(palette.count - 1)).rounded())])
-        .setFill()
+      (active ? marker : marked ? rangeInk : fill).setFill()
       NSBezierPath(roundedRect: cell, xRadius: 1, yRadius: 1).fill()
       if active || (preview && i == selected) {
         let path = NSBezierPath(roundedRect: cell.insetBy(dx: -1, dy: -1), xRadius: 2, yRadius: 2)
@@ -517,7 +585,11 @@ final class Almanac: NSView, NSViewToolTipOwner {
           paper.setFill()
           path.fill()
         }
-        (active ? ink : accent).setStroke()
+        (active ? outline : rangeInk).setStroke()
+        if !active {
+          let dash: [CGFloat] = [2.5, 1.25]
+          path.setLineDash(dash, count: dash.count, phase: 0)
+        }
         path.lineWidth = 1.3
         path.stroke()
       }
@@ -535,7 +607,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
         let x = plot.minX + CGFloat(offset / 7) * pitch + pitch / 2
         let y = plot.minY + CGFloat(offset % 7) * 11 + 5.5
         let ring = NSBezierPath(ovalIn: NSRect(x: x - 6, y: y - 6, width: 12, height: 12))
-        accent.setStroke()
+        rangeInk.setStroke()
         ring.lineWidth = 1.5
         ring.stroke()
       }

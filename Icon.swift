@@ -37,7 +37,7 @@ for (pointSize, tags) in [
     cg.addPath(tile)
     cg.fillPath()
     cg.setShadow(offset: .zero, blur: 0, color: nil)
-    cg.setFillColor(CGColor(red: 0.84, green: 0.22, blue: 0.075, alpha: 1))
+    cg.setFillColor(CGColor(red: 0.12, green: 0.29, blue: 0.42, alpha: 1))
     let factor = 708 / bounds.width
     cg.translateBy(x: 512, y: 512)
     cg.scaleBy(x: factor, y: factor)

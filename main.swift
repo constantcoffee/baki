@@ -154,6 +154,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
           board.update(boundary)
           precondition(board.year.index == 0 && !board.remaining)
           board.stopMotion()
+          board.expanded = true
+          board.perspective.performClick(nil)
+          board.stopMotion()
+          precondition(board.amount.text(remaining: true) == "100.00%")
+          let label = board.perspective.frame
+          precondition(board.numberArea.contains(label))
+          let center = board.convert(NSPoint(x: label.midX, y: label.midY), to: board.superview)
+          precondition(board.hitTest(center) === board.perspective)
+          board.perspective.performClick(nil)
+          board.stopMotion()
+          board.expanded = false
+          for x in [45, 108, 157, 224] {
+            let target = board.convert(NSPoint(x: x, y: 85), to: board.superview)
+            for _ in 0..<2 {
+              precondition(board.hitTest(target) === board.perspective)
+              board.perspective.performClick(nil)
+              board.stopMotion()
+            }
+          }
           board.toggleRelativeHover()
           precondition(!board.showsRelative)
           board.hover = 14
@@ -200,11 +219,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
           board.step(-1)
           precondition(board.distance == 5)
           board.today()
+          let short = board.readoutLayout("0.99%")
+          let long = board.readoutLayout("99.01%")
+          precondition(short.size == long.size && short.labelX < long.labelX)
           let original = board.percent(board.selection)
-          board.flip()
+          board.perspective.performClick(nil)
           board.stopMotion()
           precondition(board.remaining)
-          board.flip()
+          board.expanded = true
+          precondition(board.numberArea.contains(board.perspective.frame))
+          board.perspective.performClick(nil)
+          board.expanded = false
           board.stopMotion()
           precondition(!board.remaining && original == board.percent(board.selection))
           if CommandLine.arguments.contains("--snapshot") {

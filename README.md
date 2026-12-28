@@ -2,12 +2,14 @@
 
 **The year, so far.** A native macOS menu bar clock for seeing how much of the year has passed.
 
-Baki means “what remains” in Bengali. The clock leaves that part to you.
+Baki means “what remains” in Bengali. Click the percentage to see how much of the year is left.
 
 <p align="center">
-  <a href="screenshots/grid-inversion.mp4"><img src="screenshots/grid-inversion.gif" width="426" alt="baki switches from 64% elapsed to 36% remaining. The grid reverses around the orange date marker."></a>
+  <a href="screenshots/grid-inversion.mp4"><img src="screenshots/grid-inversion.gif" width="426" alt="The grid flips from 64% so far in indigo to 36% left in madder. Today stays in place."></a>
 </p>
-<p align="center">Double-click the percentage to flip the year. <a href="screenshots/grid-inversion.mp4">Watch the four-second video</a></p>
+<p align="center"><a href="screenshots/grid-inversion.mp4">Watch the four-second video</a></p>
+
+Baki’s default palette, **নীল · Neel**, takes its name from the Bengali word for blue. Indigo marks the days behind you. Madder marks the days ahead. A brief bloom of color crosses the grid as you switch views, then settles into a single shade for each group.
 
 <p align="center">
   <img src="screenshots/baki-light.png" width="48%" alt="Light appearance showing 98% elapsed, with the time beside the date">
@@ -31,10 +33,10 @@ Use ↑ and ↓ to move the pinned date or range endpoint by a day, or ← and �
 
 The menu bar shows **Week 52 · 98%** on a late December evening. The percentage measures elapsed seconds in your local calendar year, displayed as completed whole percentage points by default. Weeks start on Monday and follow ISO numbering. When the ISO week belongs to another year, the panel names it. For example, January 1, 2027 falls in **Week 53 of 2026**.
 
-Click the clock to open the year. Each column runs Monday to Sunday. The outlined orange mark stays on today in the live view and follows the reference date when exploring other years.
+Click the menu bar clock to open the year. Each column runs Monday to Sunday. The outlined date marker stays on today in the live view and follows the reference date when exploring other years.
 
-- Hover over the percentage for two decimal places. The remaining percentage appears in vermilion. Reopening the panel restores elapsed time.
-- Double-click the heading or percentage, or press R, to highlight the remaining part of the year. The two figures add up to 100% at the selected precision. The menu bar always shows elapsed time.
+- Click anywhere on the percentage or its label to switch between **so far** and **left**. You can also double-click the year or press R. The menu bar stays on elapsed time, and reopening the panel restores **so far**.
+- Hover over the percentage for two decimal places. The two figures add up to 100% at the selected precision.
 - The gear menu lets you select zero, one or two decimal places under Year percentage. Use **Show time in panel** to show or hide the clock beside the date without changing the menu bar. The panel follows macOS appearance changes, including Auto.
 - Scroll or press Page Up or Page Down to explore another year. February 29 moves to February 28 and returns in leap years. The menu bar stays live.
 - At local midnight on January 1, an open live panel clears the grid in a short cascade. There is no notification or replay. Reduce Motion skips the cascade and the flip animation.
