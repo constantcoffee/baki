@@ -10,8 +10,8 @@ Baki means “what remains” in Bengali. The clock leaves that part to you.
 <p align="center">Double-click the percentage to flip the year. <a href="screenshots/grid-inversion.mp4">Watch the four-second video</a></p>
 
 <p align="center">
-  <img src="screenshots/baki-light.png" width="48%" alt="Light appearance with 98% of 2026 elapsed and today outlined in orange">
-  <img src="screenshots/baki-dark.png" width="48%" alt="Dark appearance with 2% remaining and the last four dates highlighted">
+  <img src="screenshots/baki-light.png" width="48%" alt="Light appearance showing 98% elapsed, with the time beside the date">
+  <img src="screenshots/baki-dark.png" width="48%" alt="Dark appearance showing 2% remaining, with the panel clock hidden">
 </p>
 
 ## Time Travel
@@ -22,13 +22,13 @@ Click **Time Travel**, press **T**, or hold **Option** while hovering over the g
 
 ## Using baki
 
-The menu bar shows **Week 52 · 98%** on a late December evening. The percentage measures elapsed seconds in your local calendar year, displayed as completed whole percentage points by default. Weeks start on Monday and follow ISO numbering. Near New Year the panel includes the week’s year if it differs from the calendar year.
+The menu bar shows **Week 52 · 98%** on a late December evening. The percentage measures elapsed seconds in your local calendar year, displayed as completed whole percentage points by default. Weeks start on Monday and follow ISO numbering. When the ISO week belongs to another year, the panel names it. For example, January 1, 2027 falls in **Week 53 of 2026**.
 
 Click the clock to open the year. Each column runs Monday to Sunday. The outlined orange mark stays on today in the live view and follows the reference date when exploring other years.
 
 - Hover over the percentage for two decimal places. The remaining percentage appears in vermilion. Reopening the panel restores elapsed time.
 - Double-click the heading or percentage, or press R, to highlight the remaining part of the year. The two figures add up to 100% at the selected precision. The menu bar always shows elapsed time.
-- The gear menu lets you select zero, one or two decimal places under Year percentage. The panel follows macOS appearance changes, including Auto.
+- The gear menu lets you select zero, one or two decimal places under Year percentage. Use **Show time in panel** to show or hide the clock beside the date without changing the menu bar. The panel follows macOS appearance changes, including Auto.
 - Hover or drag across the grid to inspect dates at the current local time. Click to pin one. The enlarged week beneath the grid offers seven larger targets.
 - Hold a day for 350 ms, then drag to measure the gap in calendar days. Release to keep the range. Arrow keys adjust the endpoint.
 - Scroll or press Page Up or Page Down to explore another year. February 29 moves to February 28 and returns in leap years. The menu bar stays live.
