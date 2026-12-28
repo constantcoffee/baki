@@ -140,9 +140,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
           board.today()
           precondition(board.pin == nil)
           precondition(
-            board.subviews.compactMap { $0 as? NSButton }.filter { $0.image != nil }.count == 3)
+            board.subviews.compactMap { $0 as? NSButton }.filter { $0.image != nil }.count == 4)
           let leap = localCalendar.date(
             from: DateComponents(year: 2024, month: 2, day: 29, hour: 12))!
+          let boundary = Year(leap).span.end
+          let december = Year(boundary.addingTimeInterval(-59))
+          precondition(Almanac.crossedMidnight(december, Year(boundary)))
+          precondition(!Almanac.crossedMidnight(december, Year(boundary.addingTimeInterval(60))))
+          board.update(december.now)
+          board.update(boundary)
+          precondition(board.year.index == 0 && !board.remaining)
+          board.stopMotion()
+          board.toggleTravel()
+          board.step(14)
+          precondition(board.travelText == "In 2 weeks")
+          board.resetPanel()
+          precondition(!board.traveling)
           board.update(leap)
           board.shiftYear(1)
           precondition(localCalendar.component(.day, from: board.selection) == 28)
@@ -204,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
       return
     }
     guard let button = item.button else { return }
-    board.today()
+    board.resetPanel()
     NSApp.activate(ignoringOtherApps: true)
     panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     board.window?.makeFirstResponder(board)
@@ -441,6 +454,11 @@ if CommandLine.arguments.contains("--self-test") {
   precondition(spring.date(spring.index + 1) == date(2026, 3, 8, 3))
   let autumn = Year(date(2026, 10, 31, 1), c)
   precondition(autumn.date(autumn.index + 1) == date(2026, 11, 1).addingTimeInterval(3600))
+  precondition(Almanac.relative(date(2026, 3, 9), to: date(2026, 3, 8), calendar: c) == "Tomorrow")
+  precondition(
+    Almanac.relative(date(2026, 11, 1), to: date(2026, 11, 2), calendar: c) == "Yesterday")
+  precondition(
+    Almanac.relative(date(2026, 12, 31), to: date(2027, 1, 2), calendar: c) == "2 days ago")
   let data = try! JSONEncoder().encode(s)
   let decoded = try! JSONDecoder().decode(ClockSettings.self, from: data)
   precondition(decoded.tenths)

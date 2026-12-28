@@ -50,9 +50,78 @@ final class Almanac: NSView, NSViewToolTipOwner {
     super.viewDidChangeEffectiveAppearance()
     needsDisplay = true
   }
-  let titleArea = NSRect(x: 175, y: 7, width: 239, height: 36)
+  let titleArea = NSRect(x: 333, y: 7, width: 81, height: 36)
   let numberArea = NSRect(x: 16, y: 43, width: 243, height: 66)
+  let travelButton = NSButton()
+  var travelEnabled = false
+  var optionDown = false
+  var traveling: Bool { travelEnabled || optionDown }
+  var expanded = false
+  var rollover: Double?
   var phase: Double = 0
+  static func relative(_ date: Date, to now: Date, calendar c: Calendar) -> String {
+    let n = c.dateComponents([.day], from: c.startOfDay(for: now), to: c.startOfDay(for: date)).day!
+    switch n {
+    case 0: return "Same day"
+    case -1: return "Yesterday"
+    case 1: return "Tomorrow"
+    default:
+      let weeks = abs(n) >= 14 && n % 7 == 0
+      let value = weeks ? abs(n) / 7 : abs(n)
+      let amount = "\(value) " + (weeks ? "weeks" : "days")
+      return n < 0 ? amount + " ago" : "In " + amount
+    }
+  }
+  var travelText: String {
+    if !browsing && hover == nil && pin == nil { return "Hover over a date" }
+    return Self.relative(selection, to: live, calendar: year.cal)
+  }
+  @objc func toggleTravel() {
+    travelEnabled.toggle()
+    if travelEnabled { anchor = nil }
+    window?.makeFirstResponder(self)
+    changed()
+  }
+  override func flagsChanged(with event: NSEvent) {
+    optionDown = event.modifierFlags.contains(.option)
+    changed()
+  }
+  func resetPanel() {
+    remaining = false
+    travelEnabled = false
+    optionDown = false
+    expanded = false
+    stopMotion()
+    today()
+  }
+  static func crossedMidnight(_ old: Year, _ fresh: Year) -> Bool {
+    old.span.end == fresh.span.start && old.cal.timeZone == fresh.cal.timeZone
+      && old.span.end.timeIntervalSince(old.now) <= 65
+      && fresh.now.timeIntervalSince(fresh.span.start) < 2
+  }
+  func celebrate() {
+    remaining = false
+    stopMotion()
+    guard window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    else { return }
+    rollover = 0
+    let start = ProcessInfo.processInfo.systemUptime
+    let t = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] timer in
+      guard let self else {
+        timer.invalidate()
+        return
+      }
+      let t = (ProcessInfo.processInfo.systemUptime - start) / 0.85
+      guard t < 1, self.window?.isVisible == true else {
+        self.stopMotion()
+        return
+      }
+      self.rollover = t
+      self.needsDisplay = true
+    }
+    animation = t
+    RunLoop.main.add(t, forMode: .common)
+  }
   var animation: Timer?
   var hold: Timer?
   var anchor: Int?
@@ -67,10 +136,12 @@ final class Almanac: NSView, NSViewToolTipOwner {
   func stopMotion() {
     animation?.invalidate()
     animation = nil
+    rollover = nil
     phase = remaining ? 1 : 0
     needsDisplay = true
   }
   @objc func flip() {
+    if rollover != nil { stopMotion() }
     remaining.toggle()
     changed()
     animation?.invalidate()
@@ -107,6 +178,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
   }
   func shiftYear(_ delta: Int) {
     guard start == nil else { return }
+    if rollover != nil { stopMotion() }
     let c = year.cal
     let d = selection
     let y = c.component(.year, from: d) + delta
@@ -152,6 +224,20 @@ final class Almanac: NSView, NSViewToolTipOwner {
   override var acceptsFirstResponder: Bool { true }
   init() {
     super.init(frame: NSRect(x: 0, y: 0, width: 426, height: 315))
+    travelButton.frame = NSRect(x: 163, y: 10, width: 150, height: 30)
+    travelButton.isBordered = false
+    travelButton.image = NSImage(
+      systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
+    travelButton.imagePosition = .imageLeading
+    travelButton.title = " Time Travel  ⌥"
+    travelButton.font = .systemFont(ofSize: 12, weight: .medium)
+    travelButton.setButtonType(.toggle)
+    travelButton.setAccessibilityLabel("Time Travel")
+    travelButton.toolTip =
+      "Click or hold Option and hover over a date to see how far it is from today."
+    travelButton.target = self
+    travelButton.action = #selector(toggleTravel)
+    addSubview(travelButton)
     for area in [titleArea, numberArea] {
       addToolTip(area, owner: self, userData: nil)
     }
@@ -185,13 +271,17 @@ final class Almanac: NSView, NSViewToolTipOwner {
     _ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
     userData: UnsafeMutableRawPointer?
   ) -> String {
-    "Double-click to switch between elapsed and remaining (R)"
+    (remaining ? "Year remaining" : "Year elapsed") + " · Double-click to switch (R)"
   }
   required init?(coder: NSCoder) { fatalError() }
   func update(_ now: Date) {
     live = now
-    if browsing { return }
+    if browsing {
+      changed()
+      return
+    }
     let fresh = Year(now)
+    let rolloverDue = Self.crossedMidnight(year, fresh)
     if fresh.span != year.span {
       pin = nil
       hover = nil
@@ -201,15 +291,20 @@ final class Almanac: NSView, NSViewToolTipOwner {
       hold?.invalidate()
     }
     year = fresh
+    if rolloverDue { celebrate() }
     changed()
   }
   func changed() {
+    travelButton.state = traveling ? .on : .off
+    travelButton.contentTintColor = traveling ? red : muted
     needsDisplay = true
     let d = selection
     setAccessibilityLabel(remaining ? "Year remaining" : "Year so far")
     setAccessibilityValue(
       fmt("EEEE, MMMM d, yyyy", d, year.cal) + ", " + percent(d)
-        + (remaining ? " remaining" : " elapsed") + (distance.map { ", \($0) days apart" } ?? ""))
+        + (remaining ? " remaining" : " elapsed")
+        + (traveling && distance == nil ? ", " + travelText : "")
+        + (distance.map { ", \($0) days apart" } ?? ""))
     NSAccessibility.post(element: self, notification: .valueChanged)
   }
   @objc func today() {
@@ -261,6 +356,11 @@ final class Almanac: NSView, NSViewToolTipOwner {
   }
   override func mouseMoved(with e: NSEvent) {
     let p = point(e)
+    let precise = numberArea.contains(p)
+    if precise != expanded {
+      expanded = precise
+      needsDisplay = true
+    }
     let previous = lens
     var n = hit(p)
     if let n {
@@ -270,13 +370,14 @@ final class Almanac: NSView, NSViewToolTipOwner {
     } else if p.y < plot.minY || p.y > strip.maxY {
       lens = nil
     }
-    if pin != nil { n = nil }
+    if pin != nil && (!traveling || anchor != nil) { n = nil }
     if hover != n || previous != lens {
       hover = n
       changed()
     }
   }
   override func mouseExited(with e: NSEvent) {
+    expanded = false
     lens = nil
     if anchor == nil { hover = nil }
     changed()
@@ -378,6 +479,10 @@ final class Almanac: NSView, NSViewToolTipOwner {
     return super.performKeyEquivalent(with: e)
   }
   override func keyDown(with e: NSEvent) {
+    if e.charactersIgnoringModifiers == "t" {
+      toggleTravel()
+      return
+    }
     if e.charactersIgnoringModifiers == "r" {
       flip()
       return
@@ -389,7 +494,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
     case 124: step(7)
     case 125: step(1)
     case 126: step(-1)
-    case 53 where pin != nil || hover != nil || start != nil: today()
+    case 53 where travelEnabled || pin != nil || hover != nil || start != nil: resetPanel()
     default: super.keyDown(with: e)
     }
   }
@@ -412,16 +517,21 @@ final class Almanac: NSView, NSViewToolTipOwner {
     let suffix = weekYear == c.component(.year, from: d) ? "" : " of \(weekYear)"
     text("বাকি", 24, 14, 21, red, .bold)
     text("baki", 75, 15, 19, ink, .bold)
-    text(
-      fmt("yyyy", d, c) + (phase >= 0.5 ? "   /   YEAR REMAINING" : "   /   YEAR SO FAR"), 402, 22,
-      11,
-      muted, .semibold, true)
-    let amount = Percentage(year.span, d, digits)
+    text(fmt("yyyy", d, c), 402, 22, 11, muted, .semibold, true)
+    let amount = Percentage(year.span, d, expanded ? 2 : digits)
     let mix = phase * phase * (3 - 2 * phase)
     NSGraphicsContext.saveGraphicsState()
     NSBezierPath(rect: numberArea).addClip()
-    if phase < 1 { text(amount.text(), 21, 41 - 66 * mix, 55, ink, .semibold) }
-    if phase > 0 { text(amount.text(remaining: true), 21, 41 + 66 * (1 - mix), 55, ink, .semibold) }
+    if let rollover {
+      let t = min(1, rollover * 2.5)
+      text(
+        Percentage(year.span, year.span.end.addingTimeInterval(-1), digits).text(), 21, 41 - 66 * t,
+        55, ink, .semibold)
+      text(amount.text(), 21, 41 + 66 * (1 - t), 55, ink, .semibold)
+    } else if phase < 1 {
+      text(amount.text(), 21, 41 - 66 * mix, 55, ink, .semibold)
+    }
+    if phase > 0 { text(amount.text(remaining: true), 21, 41 + 66 * (1 - mix), 55, red, .semibold) }
     NSGraphicsContext.restoreGraphicsState()
     text("Day \(selected+1) of \(year.count)", 402, 57, 14, ink, .semibold, true)
     text("Week \(c.component(.weekOfYear,from:d))" + suffix, 402, 78, 13, muted, .medium, true)
@@ -432,7 +542,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
     let ref = browsing ? (pin ?? year.index) : year.index
     let accent = red
     let palette =
-      (phase == 0 || phase == 1)
+      rollover == nil && (phase == 0 || phase == 1)
       ? [faint, ink]
       : (0...32).map { faint.blended(withFraction: CGFloat($0) / 32, of: ink) ?? ink }
     for i in 0..<year.count {
@@ -444,7 +554,11 @@ final class Almanac: NSView, NSViewToolTipOwner {
       let active = i == ref
       let local = min(1, max(0, (phase - 0.55 * Double(i) / Double(year.count - 1)) / 0.45))
       let wave = local * local * (3 - 2 * local)
-      let density = i < ref ? 1 - wave : wave
+      var density = i < ref ? 1 - wave : wave
+      if let rollover {
+        let progress = min(1, max(0, (rollover - 0.77 * Double(i) / Double(year.count - 1)) / 0.23))
+        density = 1 - progress * progress * (3 - 2 * progress)
+      }
       let marked = anchor.map { (min($0, selected)...max($0, selected)).contains(i) } ?? false
       (active || marked ? accent : palette[Int((density * Double(palette.count - 1)).rounded())])
         .setFill()
@@ -467,15 +581,30 @@ final class Almanac: NSView, NSViewToolTipOwner {
         ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m],
         24 + CGFloat(col) * pitch, 126, 10, muted)
     }
+    if traveling && anchor == nil {
+      if let n = hover ?? pin, n != year.index || browsing {
+        let offset = n + year.offset
+        let x = plot.minX + CGFloat(offset / 7) * pitch + pitch / 2
+        let y = plot.minY + CGFloat(offset % 7) * 11 + 5.5
+        let ring = NSBezierPath(ovalIn: NSRect(x: x - 6, y: y - 6, width: 12, height: 12))
+        accent.setStroke()
+        ring.lineWidth = 1.5
+        ring.stroke()
+      }
+    }
     if let anchor, let distance {
       text("\(distance) DAY" + (distance == 1 ? "" : "S") + " APART", 24, 236, 11, red, .bold)
       text(
         fmt("MMM d", year.date(anchor), c) + " → " + fmt("MMM d", d, c), 402, 233, 14, ink, .medium,
         true)
     } else {
-      text(
-        browsing ? "EXPLORING" : preview ? (hover == nil ? "PINNED" : "PREVIEW") : "TODAY", 24, 236,
-        11, red, .bold)
+      if traveling {
+        text(travelText, 24, 233, 14, red, .semibold)
+      } else if browsing {
+        text("EXPLORING", 24, 236, 11, red, .bold)
+      } else if pin != nil && hover == nil {
+        text("PINNED", 24, 236, 11, red, .bold)
+      }
       text(fmt("EEE, MMM d  ·  HH:mm", d, c), 402, 233, 14, ink, .medium, true)
     }
     if let lens {
