@@ -4,6 +4,8 @@ struct ClockSettings: Codable {
   var weekday = "", month = "", day = "", year = ""
   var hour = "", minute = "", second = "", ampm = false, tenths = false
   var week = true, yearProgress = true, dayProgress = false
+  var precision: Int?
+  var digits: Int { min(2, max(0, precision ?? 0)) }
   var font = "System"
 }
 private var formats = [String: DateFormatter]()
@@ -20,6 +22,19 @@ func fmt(_ pattern: String, _ date: Date, _ cal: Calendar) -> String {
 }
 func progress(_ span: DateInterval, _ d: Date) -> Double {
   min(1, max(0, d.timeIntervalSince(span.start) / span.duration))
+}
+struct Percentage {
+  let digits: Int, scale: Int, ticks: Int
+  init(_ span: DateInterval, _ date: Date, _ digits: Int) {
+    self.digits = digits
+    let units = [100, 1000, 10000][digits]
+    scale = units
+    ticks = min(units - 1, Int(progress(span, date) * Double(units)))
+  }
+  func text(remaining: Bool = false) -> String {
+    let value = remaining ? scale - ticks : ticks
+    return String(format: "%.*f%%", digits, Double(value) * 100 / Double(scale))
+  }
 }
 func display(_ s: ClockSettings, _ d: Date, _ cal: Calendar, _ compact: Bool) -> (String, Date?) {
   var next: Date?
@@ -53,12 +68,10 @@ func display(_ s: ClockSettings, _ d: Date, _ cal: Calendar, _ compact: Bool) ->
     (s.yearProgress, Calendar.Component.year, "Year"), (s.dayProgress, .day, "Day"),
   ] {
     guard on, let span = cal.dateInterval(of: unit, for: d) else { continue }
-    let scale = unit == .year ? 10000 : 100
-    let pct = min(scale - 1, Int(progress(span, d) * Double(scale)))
+    let pct = Percentage(span, d, unit == .year ? s.digits : 0)
     let prefix = compact ? (unit == .year ? "" : "D ") : label + ": "
-    chunks.append(
-      prefix + (unit == .year ? String(format: "%.2f%%", Double(pct) / 100) : "\(pct)%"))
-    due(span.start.addingTimeInterval(span.duration * Double(pct + 1) / Double(scale)))
+    chunks.append(prefix + pct.text())
+    due(span.start.addingTimeInterval(span.duration * Double(pct.ticks + 1) / Double(pct.scale)))
   }
   return (chunks.isEmpty ? "baki" : chunks.joined(separator: compact ? "  ·  " : " "), next)
 }
@@ -97,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     panel.contentViewController = controller
     panel.contentSize = board.frame.size
     board.options = menu
+    board.digits = settings.digits
     menu.delegate = self
     applyFont()
     let workspace = NSWorkspace.shared.notificationCenter
@@ -125,14 +139,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
           precondition(board.pin != nil)
           board.today()
           precondition(board.pin == nil)
-          let rep = board.bitmapImageRepForCachingDisplay(in: board.bounds)!
-          board.cacheDisplay(in: board.bounds, to: rep)
-          let png = rep.representation(using: .png, properties: [:])!
-          precondition(png.count > 1000)
+          precondition(
+            board.subviews.compactMap { $0 as? NSButton }.filter { $0.image != nil }.count == 3)
+          let original = board.percent(board.selection)
+          board.flip()
+          precondition(board.remaining)
+          board.flip()
+          precondition(!board.remaining && original == board.percent(board.selection))
           if CommandLine.arguments.contains("--snapshot") {
-            try! png.write(
-              to: Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(
-                "baki-preview.png"))
+            for (style, name) in [(NSAppearance.Name.aqua, "baki-light"), (.darkAqua, "baki-dark")]
+            {
+              board.appearance = NSAppearance(named: style)
+              precondition(board.dark == (style == .darkAqua))
+              board.displayIfNeeded()
+              let rep = board.bitmapImageRepForCachingDisplay(in: board.bounds)!
+              board.cacheDisplay(in: board.bounds, to: rep)
+              let png = rep.representation(using: .png, properties: [:])!
+              precondition(png.count > 1000)
+              try! png.write(
+                to: Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(
+                  name + ".png"))
+              board.flip()
+            }
+            board.appearance = nil
           }
           print("Panel, selection, settings and status title ready")
           NSApp.terminate(nil)
@@ -203,6 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     pb.setString(value, forType: .string)
   }
   func save() {
+    board.digits = settings.digits
     defaults.set(try? JSONEncoder().encode(settings), forKey: "settings")
     applyFont()
     refresh()
@@ -231,6 +261,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     }
     copy.submenu = formats
     self.menu.addItem(copy)
+    let precision = NSMenu()
+    self.menu.addItem(withTitle: "Year percentage", action: nil, keyEquivalent: "").submenu =
+      precision
+    for (n, title) in ["Whole numbers · 98%", "One decimal · 98.8%", "Two decimals · 98.86%"]
+      .enumerated()
+    {
+      let row = precision.addItem(
+        withTitle: title, action: #selector(selectOption(_:)), keyEquivalent: "")
+      row.target = self
+      row.representedObject = ["precision", String(n)]
+      row.state = settings.digits == n ? .on : .off
+    }
+    let flip = self.menu.addItem(
+      withTitle: board.remaining ? "Show year so far" : "Show year remaining",
+      action: #selector(Almanac.flip), keyEquivalent: "")
+    flip.target = board
     let short = self.menu.addItem(
       withTitle: "Compact display", action: #selector(style), keyEquivalent: "")
     short.target = self
@@ -302,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     case "font": settings.font = value
     case "tenths": settings.tenths = value == "true"
     case "ampm": settings.ampm = value == "true"
+    case "precision": settings.precision = Int(value)
     case "week": settings.week = value == "true"
     case "yearProgress": settings.yearProgress = value == "true"
     case "dayProgress": settings.dayProgress = value == "true"
@@ -318,6 +365,16 @@ if CommandLine.arguments.contains("--self-test") {
   }
   var s = ClockSettings()
   let d = date(2026, 12, 27, 18)
+  precondition(display(s, d, c, true).0 == "Week 52  ·  98%")
+  let span = Year(d, c).span
+  for (digits, expected) in ["2%", "1.2%", "1.17%"].enumerated() {
+    precondition(Percentage(span, d, digits).text(remaining: true) == expected)
+    precondition(
+      Percentage(span, span.end.addingTimeInterval(-1), digits).ticks == [99, 999, 9999][digits])
+  }
+  s.precision = 1
+  precondition(display(s, d, c, true).0 == "Week 52  ·  98.8%")
+  s.precision = 2
   precondition(display(s, d, c, true).0 == "Week 52  ·  98.83%")
   precondition(display(s, date(2027, 1, 1), c, true).0.hasPrefix("Week 53 "))
   precondition(Year(date(2012, 1, 1), c).columns == 54)

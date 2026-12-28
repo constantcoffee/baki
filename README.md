@@ -4,17 +4,24 @@
 
 Baki means “what remains” in Bengali. The clock leaves that part to you.
 
-## The first preview
+<p align="center">
+  <img src="screenshots/baki-light.png" width="48%" alt="Light appearance with 98% of 2026 elapsed and today outlined in orange">
+  <img src="screenshots/baki-dark.png" width="48%" alt="Dark appearance with 2% remaining and the last four dates highlighted">
+</p>
 
-The menu bar shows **Week 52 · 98.86%** on a late December evening. The percentage measures elapsed seconds in your local calendar year, truncated to hundredths. Weeks start on Monday and follow ISO numbering. Near New Year the panel includes the week’s year if it differs from the calendar year.
+## Using baki
+
+The menu bar shows **Week 52 · 98%** on a late December evening. The percentage measures elapsed seconds in your local calendar year, displayed as completed whole percentage points by default. Weeks start on Monday and follow ISO numbering. Near New Year the panel includes the week’s year if it differs from the calendar year.
 
 Click the clock to open the year. Each column runs Monday to Sunday. The outlined orange mark stays on today.
 
+- Double-click the heading or percentage, or press R, to highlight the remaining part of the year. The two figures add up to 100% at the selected precision. The menu bar always shows elapsed time.
+- The gear menu lets you select zero, one or two decimal places under Year percentage. The panel follows macOS appearance changes, including Auto.
 - Hover or drag across the grid to inspect dates at the current local time. Click to pin one.
 - Use ↑ and ↓ for a day or ← and → for a week. Press Escape or choose Today to reset.
 - Use Copy date or ⌘C for YYYY-MM-DD. Settings offers additional formats, menu bar controls and Quit.
 
-The app uses AppKit and a one-shot timer. With the default settings and panel closed, it wakes for the next hundredth or midnight. It pauses on display sleep. No account or network access is needed.
+The app uses AppKit and a one-shot timer. With the default settings and panel closed, it wakes for the next percentage point or midnight. It pauses on display sleep. No account or network access is needed.
 
 ## Run locally
 

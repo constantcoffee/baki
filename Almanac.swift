@@ -20,12 +20,10 @@ struct Year {
       second: cal.component(.second, from: now), of: day, matchingPolicy: .nextTime,
       repeatedTimePolicy: .first, direction: .forward) ?? day
   }
-  func percent(_ d: Date) -> String {
-    String(format: "%.2f%%", min(9999, floor(progress(span, d) * 10000)) / 100)
-  }
+
 }
 
-final class Almanac: NSView {
+final class Almanac: NSView, NSViewToolTipOwner {
   var year = Year(Date())
   var pin: Int?, hover: Int?, start: NSPoint?
   var dragging = false
@@ -33,24 +31,58 @@ final class Almanac: NSView {
   var selected: Int { hover ?? pin ?? year.index }
   var selection: Date { year.date(selected) }
   let plot = NSRect(x: 24, y: 146, width: 378, height: 77)
-  let ink = NSColor(white: 0.11, alpha: 1)
-  let muted = NSColor(white: 0.35, alpha: 1)
-  let red = NSColor(srgbRed: 0.81, green: 0.22, blue: 0.08, alpha: 1)
-  let paper = NSColor(srgbRed: 0.98, green: 0.967, blue: 0.925, alpha: 1)
+  var remaining = false
+  var digits = 0
+  var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+  var ink: NSColor { NSColor(white: dark ? 0.94 : 0.11, alpha: 1) }
+  var muted: NSColor { NSColor(white: dark ? 0.73 : 0.35, alpha: 1) }
+  var red: NSColor {
+    dark
+      ? NSColor(srgbRed: 1, green: 0.45, blue: 0.28, alpha: 1)
+      : NSColor(srgbRed: 0.79, green: 0.21, blue: 0.07, alpha: 1)
+  }
+  var paper: NSColor {
+    dark
+      ? NSColor(srgbRed: 0.102, green: 0.10, blue: 0.094, alpha: 1)
+      : NSColor(srgbRed: 0.98, green: 0.967, blue: 0.925, alpha: 1)
+  }
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    needsDisplay = true
+  }
+  let titleArea = NSRect(x: 175, y: 7, width: 239, height: 36)
+  let numberArea = NSRect(x: 16, y: 43, width: 243, height: 66)
+  @objc func flip() {
+    remaining.toggle()
+    changed()
+  }
+  func percent(_ d: Date) -> String { Percentage(year.span, d, digits).text(remaining: remaining) }
+  func symbol(_ name: String) -> NSImage? {
+    NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(
+      .init(pointSize: 16, weight: .medium))
+  }
   let copyButton = NSButton()
   var feedback: Timer?
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   init() {
     super.init(frame: NSRect(x: 0, y: 0, width: 426, height: 315))
-    appearance = NSAppearance(named: .aqua)
-    for (b, title, x, w, action) in [
-      (NSButton(), "Today", 19, 62, #selector(today)),
-      (copyButton, "Copy date", 83, 92, #selector(copyDay)),
-      (NSButton(), "Settings…", 313, 94, #selector(settings(_:))),
+    for area in [titleArea, numberArea] {
+      addToolTip(area, owner: self, userData: nil)
+    }
+    for (b, title, icon, x, action) in [
+      (NSButton(), "Today", "calendar", 16, #selector(today)),
+      (copyButton, "Copy date (⌘C)", "clipboard", 56, #selector(copyDay)),
+      (NSButton(), "Settings", "gearshape", 374, #selector(settings(_:))),
     ] {
-      b.frame = NSRect(x: x, y: 272, width: w, height: 30)
-      b.title = title
+      b.frame = NSRect(x: x, y: 271, width: 36, height: 36)
+      b.title = ""
+      b.isBordered = false
+      b.imagePosition = .imageOnly
+      b.image = symbol(icon)
+      b.contentTintColor = .labelColor
+      b.toolTip = title
+      b.setAccessibilityLabel(title)
       b.target = self
       b.action = action
       b.bezelStyle = .rounded
@@ -63,6 +95,12 @@ final class Almanac: NSView {
     setAccessibilityRole(.group)
     setAccessibilityLabel("Year so far")
     setAccessibilityElement(true)
+  }
+  func view(
+    _ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
+    userData: UnsafeMutableRawPointer?
+  ) -> String {
+    "Double-click to switch between elapsed and remaining (R)"
   }
   required init?(coder: NSCoder) { fatalError() }
   func update(_ now: Date) {
@@ -78,8 +116,10 @@ final class Almanac: NSView {
   func changed() {
     needsDisplay = true
     let d = selection
+    setAccessibilityLabel(remaining ? "Year remaining" : "Year so far")
     setAccessibilityValue(
-      fmt("EEEE, MMMM d, yyyy", d, year.cal) + ", " + year.percent(d) + " elapsed")
+      fmt("EEEE, MMMM d, yyyy", d, year.cal) + ", " + percent(d)
+        + (remaining ? " remaining" : " elapsed"))
     NSAccessibility.post(element: self, notification: .valueChanged)
   }
   @objc func today() {
@@ -100,10 +140,12 @@ final class Almanac: NSView {
     let p = NSPasteboard.general
     p.clearContents()
     if p.setString(f.string(from: selection), forType: .string) {
-      copyButton.title = "Copied"
+      copyButton.image = symbol("checkmark")
+      copyButton.setAccessibilityLabel("Date copied")
       feedback?.invalidate()
       feedback = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { [weak self] _ in
-        self?.copyButton.title = "Copy date"
+        self?.copyButton.image = self?.symbol("clipboard")
+        self?.copyButton.setAccessibilityLabel("Copy date")
       }
     }
   }
@@ -128,6 +170,10 @@ final class Almanac: NSView {
   }
   override func mouseDown(with e: NSEvent) {
     let p = point(e)
+    if e.clickCount == 2 && (titleArea.contains(p) || numberArea.contains(p)) {
+      flip()
+      return
+    }
     guard let n = hit(p) else { return }
     window?.makeFirstResponder(self)
     dragging = false
@@ -174,6 +220,10 @@ final class Almanac: NSView {
     return super.performKeyEquivalent(with: e)
   }
   override func keyDown(with e: NSEvent) {
+    if e.charactersIgnoringModifiers == "r" {
+      flip()
+      return
+    }
     switch e.keyCode {
     case 123: step(-7)
     case 124: step(7)
@@ -202,12 +252,16 @@ final class Almanac: NSView {
     let suffix = weekYear == c.component(.year, from: d) ? "" : " of \(weekYear)"
     text("বাকি", 24, 14, 21, red, .bold)
     text("baki", 75, 15, 19, ink, .bold)
-    text(fmt("yyyy", d, c) + "   /   YEAR SO FAR", 402, 22, 11, muted, .semibold, true)
-    text(year.percent(d), 21, 41, 55, ink, .semibold)
+    text(
+      fmt("yyyy", d, c) + (remaining ? "   /   YEAR REMAINING" : "   /   YEAR SO FAR"), 402, 22, 11,
+      muted, .semibold, true)
+    text(percent(d), 21, 41, 55, ink, .semibold)
     text("Day \(selected+1) of \(year.count)", 402, 57, 14, ink, .semibold, true)
     text("Week \(c.component(.weekOfYear,from:d))" + suffix, 402, 78, 13, muted, .medium, true)
-    NSColor(white: 0.8, alpha: 1).setFill()
+    NSColor(white: dark ? 0.27 : 0.8, alpha: 1).setFill()
     for y in [113, 263] { NSRect(x: 24, y: y, width: 378, height: 1).fill() }
+    let ink = self.ink
+    let faint = NSColor(white: dark ? 0.29 : 0.78, alpha: 1)
     for i in 0..<year.count {
       let col = (i + year.offset) / 7
       let row = (i + year.offset) % 7
@@ -215,7 +269,7 @@ final class Almanac: NSView {
       let y = plot.minY + CGFloat(row) * 11 + 5.5
       let cell = NSRect(x: x - 2.3, y: y - 3.4, width: 4.6, height: 6.8)
       let active = i == year.index
-      (active ? red : i < year.index ? ink : NSColor(white: 0.78, alpha: 1)).setFill()
+      (active ? red : (remaining ? i > year.index : i < year.index) ? ink : faint).setFill()
       NSBezierPath(roundedRect: cell, xRadius: 1, yRadius: 1).fill()
       if active || (preview && i == selected) {
         let path = NSBezierPath(roundedRect: cell.insetBy(dx: -1, dy: -1), xRadius: 2, yRadius: 2)
