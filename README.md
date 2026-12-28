@@ -4,11 +4,17 @@
 
 Baki means “what remains” in Bengali. The clock leaves that part to you.
 
-## What runs today
+## The first preview
 
-This is the Swift/AppKit starting point for baki, originally built as SubClock Native 2. The app still carries that name. It shows a week number and year progress, draws a square for each day, and lets you copy dates and change the display. It schedules the next visible time change and pauses the timer when the display sleeps. It needs no account or network.
+The menu bar shows **Week 52 · 98.86%** on a late December evening. The percentage measures elapsed seconds in your local calendar year, truncated to hundredths. Weeks start on Monday and follow ISO numbering. Near New Year the panel includes the week’s year if it differs from the calendar year.
 
-The public build uses its own preferences domain. The installed prototype and the proposed designs differ. The current build uses system weeks, a whole percentage in the menu bar, and a static grid. The [design brief](DESIGN.md) proposes ISO weeks, two decimal places and an interactive calendar.
+Click the clock to open the year. Each column runs Monday to Sunday. The outlined orange mark stays on today.
+
+- Hover or drag across the grid to inspect dates at the current local time. Click to pin one.
+- Use ↑ and ↓ for a day or ← and → for a week. Press Escape or choose Today to reset.
+- Use Copy date or ⌘C for YYYY-MM-DD. Settings offers additional formats, menu bar controls and Quit.
+
+The app uses AppKit and a one-shot timer. With the default settings and panel closed, it wakes for the next hundredth or midnight. It pauses on display sleep. No account or network access is needed.
 
 ## Run locally
 
@@ -16,15 +22,15 @@ On an Apple silicon Mac running macOS 13 or later, install the Apple command lin
 
 ```sh
 bash build.sh
-open "SubClock Native.app"
+open "baki.app"
 ```
 
-The build script compiles for arm64, ad hoc signs the local app and runs the calendar and timer tests. Quit any earlier copy first to avoid two clocks. Click the menu bar item to customize or quit.
+The build script compiles for arm64, ad hoc signs the local app and runs the calendar and timer tests. Quit any earlier copy first to avoid two clocks. This preview uses separate preferences from SubClock Native and leaves login items alone.
 
 To verify AppKit startup and menu construction from a logged-in desktop, quit the running instance and run
 
 ```sh
-"./SubClock Native.app/Contents/MacOS/SubClockNative" --smoke-test
+"./baki.app/Contents/MacOS/baki" --smoke-test
 ```
 
 ## Design research
