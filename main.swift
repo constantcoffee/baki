@@ -141,10 +141,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
           precondition(board.pin == nil)
           precondition(
             board.subviews.compactMap { $0 as? NSButton }.filter { $0.image != nil }.count == 3)
+          let leap = localCalendar.date(
+            from: DateComponents(year: 2024, month: 2, day: 29, hour: 12))!
+          board.update(leap)
+          board.shiftYear(1)
+          precondition(localCalendar.component(.day, from: board.selection) == 28)
+          board.shiftYear(-1)
+          precondition(board.selection == leap)
+          board.today()
+          let a = NSPoint(x: 80, y: 160)
+          let b = NSPoint(x: 200, y: 212)
+          for (first, last) in [(a, b), (b, a)] {
+            board.beginPress(first)
+            precondition(board.stripHit(NSPoint(x: 165, y: 285)) != nil)
+            board.beginMeasure()
+            board.dragTo(last)
+            board.release(last)
+            precondition(board.distance == abs(board.hit(first)! - board.hit(last)!))
+            board.today()
+          }
+          board.beginPress(a)
+          board.dragTo(b)
+          board.release(b)
+          precondition(board.pin == nil && board.anchor == nil)
+          board.today()
           let original = board.percent(board.selection)
           board.flip()
+          board.stopMotion()
           precondition(board.remaining)
           board.flip()
+          board.stopMotion()
           precondition(!board.remaining && original == board.percent(board.selection))
           if CommandLine.arguments.contains("--snapshot") {
             for (style, name) in [(NSAppearance.Name.aqua, "baki-light"), (.darkAqua, "baki-dark")]
@@ -160,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
                 to: Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(
                   name + ".png"))
               board.flip()
+              board.stopMotion()
             }
             board.appearance = nil
           }
@@ -187,7 +214,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     board.window?.makeFirstResponder(board)
     refresh()
   }
-  func popoverDidClose(_ notification: Notification) { refresh() }
+  func popoverDidClose(_ notification: Notification) {
+    board.stopMotion()
+    board.hold?.invalidate()
+    refresh()
+  }
   @objc func suspendClock() {
     sleeping = true
     timer?.invalidate()
