@@ -5,6 +5,8 @@ struct ClockSettings: Codable {
   var hour = "", minute = "", second = "", ampm = false, tenths = false
   var week = true, yearProgress = true, dayProgress = false
   var precision: Int?
+  var panelTime: Bool?
+  var showsPanelTime: Bool { panelTime ?? true }
   var digits: Int { min(2, max(0, precision ?? 0)) }
   var font = "System"
 }
@@ -111,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     panel.contentSize = board.frame.size
     board.options = menu
     board.digits = settings.digits
+    board.showTime = settings.showsPanelTime
     menu.delegate = self
     applyFont()
     let workspace = NSWorkspace.shared.notificationCenter
@@ -265,6 +268,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
     }
   }
   func menuNeedsUpdate(_ sender: NSMenu) { rebuildMenu() }
+  @objc func togglePanelTime() {
+    settings.panelTime = !settings.showsPanelTime
+    save()
+  }
   @objc func style() {
     defaults.set(!compact, forKey: "compact")
     refresh()
@@ -277,6 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
   }
   func save() {
     board.digits = settings.digits
+    board.showTime = settings.showsPanelTime
     defaults.set(try? JSONEncoder().encode(settings), forKey: "settings")
     applyFont()
     refresh()
@@ -321,6 +329,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
       withTitle: board.remaining ? "Show year so far" : "Show year remaining",
       action: #selector(Almanac.flip), keyEquivalent: "")
     flip.target = board
+    let panelTime = self.menu.addItem(
+      withTitle: "Show time in panel", action: #selector(togglePanelTime), keyEquivalent: "")
+    panelTime.target = self
+    panelTime.state = settings.showsPanelTime ? .on : .off
     let short = self.menu.addItem(
       withTitle: "Compact display", action: #selector(style), keyEquivalent: "")
     short.target = self
@@ -461,7 +473,14 @@ if CommandLine.arguments.contains("--self-test") {
     Almanac.relative(date(2026, 12, 31), to: date(2027, 1, 2), calendar: c) == "2 days ago")
   let data = try! JSONEncoder().encode(s)
   let decoded = try! JSONDecoder().decode(ClockSettings.self, from: data)
-  precondition(decoded.tenths)
+  precondition(decoded.tenths && decoded.showsPanelTime)
+  let originalTitle = display(s, d, c, true).0
+  s.panelTime = false
+  let saved = try! JSONEncoder().encode(s)
+  let restored = try! JSONDecoder().decode(ClockSettings.self, from: saved)
+  precondition(!restored.showsPanelTime && display(restored, d, c, true).0 == originalTitle)
+  precondition(Almanac.dateLine(d, c, showTime: false) == fmt("EEE, MMM d", d, c))
+  precondition(Almanac.dateLine(d, c, showTime: true) == fmt("EEE, MMM d  ·  HH:mm", d, c))
   print("Passed calendar, DST, rollover, timer cadence, clock and preferences")
 } else {
   let app = NSApplication.shared

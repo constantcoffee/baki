@@ -33,6 +33,10 @@ final class Almanac: NSView, NSViewToolTipOwner {
   let plot = NSRect(x: 24, y: 146, width: 378, height: 77)
   var remaining = false
   var digits = 0
+  var showTime = true { didSet { needsDisplay = true } }
+  static func dateLine(_ date: Date, _ calendar: Calendar, showTime: Bool) -> String {
+    fmt(showTime ? "EEE, MMM d  ·  HH:mm" : "EEE, MMM d", date, calendar)
+  }
   var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
   var ink: NSColor { NSColor(white: dark ? 0.94 : 0.11, alpha: 1) }
   var muted: NSColor { NSColor(white: dark ? 0.73 : 0.35, alpha: 1) }
@@ -50,7 +54,8 @@ final class Almanac: NSView, NSViewToolTipOwner {
     super.viewDidChangeEffectiveAppearance()
     needsDisplay = true
   }
-  let titleArea = NSRect(x: 333, y: 7, width: 81, height: 36)
+  let headerCenter: CGFloat = 25
+  let titleArea = NSRect(x: 350, y: 7, width: 64, height: 36)
   let numberArea = NSRect(x: 16, y: 43, width: 243, height: 66)
   let travelButton = NSButton()
   var travelEnabled = false
@@ -131,7 +136,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
   var live = Date()
   var preferredDay: Int?
   var browsing = false
-  var strip: NSRect { NSRect(x: 111, y: 269, width: 252, height: 40) }
+  var strip: NSRect { NSRect(x: 111, y: 257, width: 252, height: 40) }
   var distance: Int? { anchor.map { abs(selected - $0) } }
   func stopMotion() {
     animation?.invalidate()
@@ -223,8 +228,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   init() {
-    super.init(frame: NSRect(x: 0, y: 0, width: 426, height: 315))
-    travelButton.frame = NSRect(x: 163, y: 10, width: 150, height: 30)
+    super.init(frame: NSRect(x: 0, y: 0, width: 426, height: 303))
     travelButton.isBordered = false
     travelButton.image = NSImage(
       systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
@@ -232,6 +236,10 @@ final class Almanac: NSView, NSViewToolTipOwner {
     travelButton.title = " Time Travel  ⌥"
     travelButton.font = .systemFont(ofSize: 12, weight: .medium)
     travelButton.setButtonType(.toggle)
+    // Keep the symbol and title together inside the space between the wordmarks and year.
+    let travelWidth = ceil(travelButton.fittingSize.width)
+    travelButton.frame = NSRect(x: round(240 - travelWidth / 2), y: headerCenter - 15,
+                                width: travelWidth, height: 30)
     travelButton.setAccessibilityLabel("Time Travel")
     travelButton.toolTip =
       "Click or hold Option and hover over a date to see how far it is from today."
@@ -246,7 +254,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
       (copyButton, "Copy date (⌘C)", "clipboard", 56, #selector(copyDay)),
       (NSButton(), "Settings", "gearshape", 374, #selector(settings(_:))),
     ] {
-      b.frame = NSRect(x: x, y: 271, width: 36, height: 36)
+      b.frame = NSRect(x: CGFloat(x), y: strip.midY - 18, width: 36, height: 36)
       b.title = ""
       b.isBordered = false
       b.imagePosition = .imageOnly
@@ -517,7 +525,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
     let suffix = weekYear == c.component(.year, from: d) ? "" : " of \(weekYear)"
     text("বাকি", 24, 14, 21, red, .bold)
     text("baki", 75, 15, 19, ink, .bold)
-    text(fmt("yyyy", d, c), 402, 22, 11, muted, .semibold, true)
+    text(fmt("yyyy", d, c), 402, headerCenter - 7.5, 12, muted, .semibold, true)
     let amount = Percentage(year.span, d, expanded ? 2 : digits)
     let mix = phase * phase * (3 - 2 * phase)
     NSGraphicsContext.saveGraphicsState()
@@ -533,10 +541,13 @@ final class Almanac: NSView, NSViewToolTipOwner {
     }
     if phase > 0 { text(amount.text(remaining: true), 21, 41 + 66 * (1 - mix), 55, red, .semibold) }
     NSGraphicsContext.restoreGraphicsState()
-    text("Day \(selected+1) of \(year.count)", 402, 57, 14, ink, .semibold, true)
-    text("Week \(c.component(.weekOfYear,from:d))" + suffix, 402, 78, 13, muted, .medium, true)
+    let week = "Week \(c.component(.weekOfYear, from: d))" + suffix
+    let date = Self.dateLine(d, c, showTime: showTime)
+    text("Day \(selected+1) of \(year.count)", 402, 48, 14, ink, .semibold, true)
+    text(week, 402, 67, 12, muted, .medium, true)
+    text(date, 402, 85, 12, muted, .medium, true)
     NSColor(white: dark ? 0.27 : 0.8, alpha: 1).setFill()
-    for y in [113, 263] { NSRect(x: 24, y: y, width: 378, height: 1).fill() }
+    for y in [113, 251] { NSRect(x: 24, y: y, width: 378, height: 1).fill() }
     let ink = self.ink
     let faint = NSColor(white: dark ? 0.29 : 0.78, alpha: 1)
     let ref = browsing ? (pin ?? year.index) : year.index
@@ -593,19 +604,18 @@ final class Almanac: NSView, NSViewToolTipOwner {
       }
     }
     if let anchor, let distance {
-      text("\(distance) DAY" + (distance == 1 ? "" : "S") + " APART", 24, 236, 11, red, .bold)
+      text("\(distance) DAY" + (distance == 1 ? "" : "S") + " APART", 24, 230, 11, red, .bold)
       text(
-        fmt("MMM d", year.date(anchor), c) + " → " + fmt("MMM d", d, c), 402, 233, 14, ink, .medium,
+        fmt("MMM d", year.date(anchor), c) + " → " + fmt("MMM d", d, c), 402, 228, 13, ink, .medium,
         true)
     } else {
       if traveling {
-        text(travelText, 24, 233, 14, red, .semibold)
+        text(travelText, 24, 228, 13, red, .semibold)
       } else if browsing {
-        text("EXPLORING", 24, 236, 11, red, .bold)
+        text("EXPLORING", 24, 230, 11, red, .bold)
       } else if pin != nil && hover == nil {
-        text("PINNED", 24, 236, 11, red, .bold)
+        text("PINNED", 24, 230, 11, red, .bold)
       }
-      text(fmt("EEE, MMM d  ·  HH:mm", d, c), 402, 233, 14, ink, .medium, true)
     }
     if let lens {
       for j in 0..<7 {
@@ -618,12 +628,12 @@ final class Almanac: NSView, NSViewToolTipOwner {
         if focus {
           accent.setFill()
           NSBezierPath(
-            roundedRect: NSRect(x: x + 2, y: 270, width: 32, height: 38), xRadius: 7, yRadius: 7
+            roundedRect: NSRect(x: x + 2, y: strip.minY + 1, width: 32, height: 38), xRadius: 7, yRadius: 7
           ).fill()
         }
         text(
-          ["M", "T", "W", "T", "F", "S", "S"][j], x + 14, 272, 9, focus ? paper : muted, .semibold)
-        text(label, x + (label.count == 1 ? 13 : 8), 284, 15, focus ? paper : ink, .semibold)
+          ["M", "T", "W", "T", "F", "S", "S"][j], x + 14, strip.minY + 3, 9, focus ? paper : muted, .semibold)
+        text(label, x + (label.count == 1 ? 13 : 8), strip.minY + 15, 15, focus ? paper : ink, .semibold)
       }
     }
   }
