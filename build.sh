@@ -2,8 +2,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 APP="baki.app"
+bundle_id=io.github.constantcoffee.baki.preview
+case "${1:-preview}" in
+  preview) ;;
+  local|release)
+    APP="${2:?Provide a clean staging directory}/baki.app"
+    [[ ! -e "$APP" ]] || { echo "App staging directory must be empty" >&2; exit 1; }
+    bundle_id=io.github.constantcoffee.baki
+    if [[ "$1" == local ]]; then bundle_id="$bundle_id.local"; fi
+    ;;
+  *) echo "Unknown build mode" >&2; exit 1 ;;
+esac
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "${TMPDIR:-/tmp}/SubClockModules"
-xcrun swiftc main.swift Almanac.swift -O -target arm64-apple-macosx13.0 -module-cache-path "${TMPDIR:-/tmp}/SubClockModules" -framework Cocoa -o "$APP/Contents/MacOS/baki"
+xcrun swiftc main.swift Almanac.swift Wordmark.swift -O -target arm64-apple-macosx13.0 -module-cache-path "${TMPDIR:-/tmp}/SubClockModules" -framework Cocoa -o "$APP/Contents/MacOS/baki"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -22,7 +33,15 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-xcrun swiftc Icon.swift -module-cache-path "${TMPDIR:-/tmp}/SubClockModules" -o "$tmp/icon"
-"$tmp/icon" "$APP/Contents/Resources/baki.icns"
-codesign --force --sign - "$APP"
+xcrun swiftc Icon.swift Wordmark.swift -module-cache-path "${TMPDIR:-/tmp}/SubClockModules" -o "$tmp/icon"
+mkdir "$tmp/baki.iconset"
+"$tmp/icon" "$tmp/baki.iconset"
+iconutil -c icns "$tmp/baki.iconset" -o "$APP/Contents/Resources/baki.icns"
+plutil -replace CFBundleIdentifier -string "$bundle_id" "$APP/Contents/Info.plist"
+if [[ "${1:-preview}" == release ]]; then
+  codesign --force --options runtime --timestamp --sign "${BAKI_IDENTITY:?Set Developer ID Application identity}" "$APP"
+else
+  codesign --force --options runtime --sign - "$APP"
+fi
+codesign --verify --strict "$APP"
 "$APP/Contents/MacOS/baki" --self-test

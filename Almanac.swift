@@ -47,17 +47,23 @@ final class Almanac: NSView, NSViewToolTipOwner {
     fmt(showTime ? "EEE, MMM d  ·  HH:mm" : "EEE, MMM d", date, calendar)
   }
   var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+  var usesNeel = true {
+    didSet {
+      relativeButton.contentTintColor = relativeHover ? red : .labelColor
+      needsDisplay = true
+    }
+  }
   private func dye(_ light: Int, _ night: Int) -> NSColor {
     let rgb = dark ? night : light
     return NSColor(srgbRed: CGFloat(rgb >> 16) / 255,
                    green: CGFloat((rgb >> 8) & 255) / 255,
                    blue: CGFloat(rgb & 255) / 255, alpha: 1)
   }
-  var ink: NSColor { dye(0x203C52, 0xB3D2DF) }
-  var muted: NSColor { dye(0x52606A, 0xA7B5BA) }
-  var red: NSColor { dye(0xC53613, 0xFF7950) }
-  var madder: NSColor { dye(0xA43D31, 0xEE9479) }
-  var paper: NSColor { dye(0xF8F3E7, 0x171E22) }
+  var ink: NSColor { usesNeel ? dye(0x203C52, 0xB3D2DF) : dye(0x1C1C1C, 0xF0F0F0) }
+  var muted: NSColor { usesNeel ? dye(0x52606A, 0xA7B5BA) : dye(0x595959, 0xBABABA) }
+  var red: NSColor { usesNeel ? dye(0xC53613, 0xFF7950) : dye(0xC93612, 0xFF7347) }
+  var remainingInk: NSColor { usesNeel ? dye(0xA43D31, 0xEE9479) : red }
+  var paper: NSColor { usesNeel ? dye(0xF8F3E7, 0x171E22) : dye(0xFAF7EC, 0x1A1A18) }
 
   override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
@@ -499,8 +505,10 @@ final class Almanac: NSView, NSViewToolTipOwner {
     let preview = hover != nil || pin != nil
     let weekYear = c.component(.yearForWeekOfYear, from: d)
     let suffix = weekYear == c.component(.year, from: d) ? "" : " of \(weekYear)"
-    text("বাকি", 24, 14, 21, red, .bold)
-    text("baki", 75, 15, 19, ink, .bold)
+    if let context = NSGraphicsContext.current?.cgContext {
+      Wordmark.draw(in: context, at: CGPoint(x: 24, y: 14), width: 38, color: red.cgColor)
+    }
+    text("baki", 70, 15, 19, ink, .bold)
     text(fmt("yyyy", d, c), 402, headerCenter - 7.5, 12, muted, .semibold, true)
     let ink = self.ink
     let progress = min(1, max(0, (phase - 0.28) / 0.44))
@@ -508,8 +516,8 @@ final class Almanac: NSView, NSViewToolTipOwner {
     let amount = self.amount
     func readout(_ value: String, left: Bool, offset: CGFloat) {
       let layout = readoutLayout(value)
-      text(value, 21, 96 - layout.size + offset, layout.size, left ? madder : ink, .semibold)
-      let labelColor = left ? madder : muted
+      text(value, 21, 96 - layout.size + offset, layout.size, left ? remainingInk : ink, .semibold)
+      let labelColor = left ? remainingInk : muted
       text(left ? "left" : "so far", layout.labelX, 80 + offset, 14, labelColor)
     }
     NSGraphicsContext.saveGraphicsState()
@@ -529,20 +537,26 @@ final class Almanac: NSView, NSViewToolTipOwner {
     text("Day \(selected+1) of \(year.count)", 402, 48, 14, ink, .semibold, true)
     text(week, 402, 67, 12, muted, .medium, true)
     text(date, 402, 85, 12, muted, .medium, true)
-    dye(0xD8D2C5, 0x3E494C).setFill()
+    (usesNeel ? dye(0xD8D2C5, 0x3E494C) : dye(0xCCCCCC, 0x454545)).setFill()
     for y in [113, 251] { NSRect(x: 24, y: y, width: 378, height: 1).fill() }
-    let faint = dye(0xD5CFC0, 0x414C50)
+    let faint = usesNeel ? dye(0xD5CFC0, 0x414C50) : dye(0xC7C7C7, 0x4A4A4A)
     let ref = browsing ? (pin ?? year.index) : year.index
     let accent = red
     let marker = accent.blended(withFraction: mix, of: ink) ?? accent
     let outline = ink.blended(withFraction: mix, of: accent) ?? ink
     let rangeInk = remaining ? ink : accent
-    // Neel uses one shade per group at rest. Only the inversion varies by position.
-    let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-    let indigo = dye(0x142E46, 0x789FB8).blended(
-      withFraction: 0.5, of: dye(contrast ? 0x396379 : 0x416D82, 0xB9DFE9)) ?? ink
-    let clay = dye(0x93392F, 0xCB735F).blended(
-      withFraction: 0.5, of: dye(contrast ? 0xBC5842 : 0xC76549, 0xF3A889)) ?? madder
+    let past: NSColor
+    let future: NSColor
+    if usesNeel {
+      let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+      past = dye(0x142E46, 0x789FB8).blended(
+        withFraction: 0.5, of: dye(contrast ? 0x396379 : 0x416D82, 0xB9DFE9)) ?? ink
+      future = dye(0x93392F, 0xCB735F).blended(
+        withFraction: 0.5, of: dye(contrast ? 0xBC5842 : 0xC76549, 0xF3A889)) ?? remainingInk
+    } else {
+      past = ink
+      future = ink
+    }
     let blooming = rollover == nil && phase > 0 && phase < 1
     // Only the moving boundary carries wet pigment. Phase alone determines
     // the color so reversing a flip retraces the bloom without a flash.
@@ -560,22 +574,22 @@ final class Almanac: NSView, NSViewToolTipOwner {
       if let rollover {
         let progress = min(1, max(0, (rollover - 0.77 * Double(i) / Double(year.count - 1)) / 0.23))
         let fade = progress * progress * (3 - 2 * progress)
-        fill = indigo.blended(withFraction: fade, of: faint) ?? faint
+        fill = past.blended(withFraction: fade, of: faint) ?? faint
       } else if blooming {
         let across = Double(col) / Double(year.columns - 1)
         let edge = Double(row - 3) / 3
         let delay = 0.57 * across + 0.105 * edge * edge
         let t = min(1, max(0, (phase - delay) / 0.325))
         let wave = t * t * (3 - 2 * t)
-        let from = i < ref ? indigo : faint
-        let to = i < ref ? faint : clay
+        let from = i < ref ? past : faint
+        let to = i < ref ? faint : future
         let base = from.blended(withFraction: wave, of: to) ?? from
         // Each side blooms in its own dye instead of mixing to a muddy midpoint.
         let pigment = i < ref ? blueDye : redDye
         let wet = 4 * wave * (1 - wave)
-        fill = base.blended(withFraction: 0.96 * wet, of: pigment) ?? base
+        fill = usesNeel ? (base.blended(withFraction: 0.96 * wet, of: pigment) ?? base) : base
       } else {
-        fill = remaining ? (i > ref ? clay : faint) : (i < ref ? indigo : faint)
+        fill = remaining ? (i > ref ? future : faint) : (i < ref ? past : faint)
       }
       (active ? marker : marked ? rangeInk : fill).setFill()
       NSBezierPath(roundedRect: cell, xRadius: 1, yRadius: 1).fill()

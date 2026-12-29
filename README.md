@@ -1,8 +1,8 @@
-# বাকি · baki
+<h1><img src="screenshots/wordmark.svg" width="53" alt="বাকি"> baki</h1>
 
 **The year, so far.** A native macOS menu bar clock for seeing how much of the year has passed.
 
-Baki means “what remains” in Bengali. Click the percentage to see how much of the year is left.
+বাকি (baki) means “what remains” in Bengali. Click the percentage to see how much of the year is left.
 
 <p align="center">
   <a href="screenshots/grid-inversion.mp4"><img src="screenshots/grid-inversion.gif" width="426" alt="The grid flips from 64% so far in indigo to 36% left in madder. Today stays in place."></a>
@@ -37,7 +37,8 @@ Click the menu bar clock to open the year. Each column runs Monday to Sunday. Th
 
 - Click anywhere on the percentage or its label to switch between **so far** and **left**. You can also double-click the year or press R. The menu bar stays on elapsed time, and reopening the panel restores **so far**.
 - Hover over the percentage for two decimal places. The two figures add up to 100% at the selected precision.
-- The gear menu lets you select zero, one or two decimal places under Year percentage. Use **Show time in panel** to show or hide the clock beside the date without changing the menu bar. The panel follows macOS appearance changes, including Auto.
+- In the gear menu, turn off **Use Neel colors** for the original ink and vermilion palette. Baki remembers your choice. Both palettes follow macOS appearance changes, including Auto.
+- The gear menu lets you select zero, one or two decimal places under Year percentage. Use **Show time in panel** to show or hide the clock beside the date without changing the menu bar.
 - Scroll or press Page Up or Page Down to explore another year. February 29 moves to February 28 and returns in leap years. The menu bar stays live.
 - At local midnight on January 1, an open live panel clears the grid in a short cascade. There is no notification or replay. Reduce Motion skips the cascade and the flip animation.
 - Use Copy date or ⌘C for YYYY-MM-DD. Settings offers additional formats, menu bar controls and Quit.
@@ -68,6 +69,12 @@ The build script compiles and signs the app locally, then runs the built-in test
 ```
 
 </details>
+
+## Inside the icon
+
+<img src="screenshots/baki-icon.png" width="128" alt="An ivory বাকি wordmark on indigo, with seven marks below it.">
+
+The icon and calendar share a hand-drawn বাকি wordmark. Seven marks beneath it stand for a week. The little vermilion diamond reappears in the [disk image](packaging/README.md), woven into a border of 365 stitches.
 
 ## Acknowledgements
 
