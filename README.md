@@ -46,20 +46,28 @@ The app uses AppKit and a one-shot timer. With the default settings and panel cl
 
 ## Run locally
 
-On an Apple silicon Mac running macOS 13 or later, install the Apple command line developer tools. From this directory, run
+You'll need an **Apple silicon Mac running macOS 13 or later**. If you don't have the Xcode Command Line Tools, run `xcode-select --install` in Terminal first.
+
+Quit any running copy of baki, then run these commands in Terminal.
 
 ```sh
-bash build.sh
-open "baki.app"
+git clone https://github.com/constantcoffee/baki.git
+cd baki
+bash build.sh && open baki.app
 ```
 
-The build script compiles for arm64, ad hoc signs the local app and runs the calendar and timer tests. Quit any earlier copy first to avoid two clocks. This preview uses separate preferences from SubClock Native and leaves login items alone.
+Look for the week and year percentage in your menu bar. Click them to open the calendar.
 
-To verify AppKit startup and menu construction from a logged-in desktop, quit the running instance and run
+<details>
+<summary>Build details and optional smoke test</summary>
+
+The build script compiles and signs the app locally, then runs the built-in tests. To check that the panel and menus open correctly, quit baki and run this from the project folder.
 
 ```sh
-"./baki.app/Contents/MacOS/baki" --smoke-test
+./baki.app/Contents/MacOS/baki --smoke-test
 ```
+
+</details>
 
 ## Acknowledgements
 
