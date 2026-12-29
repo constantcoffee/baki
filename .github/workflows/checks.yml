@@ -1,0 +1,41 @@
+name: Baki checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: BakiCore on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test --package-path Packages/BakiCore
+
+  mac:
+    name: Mac app and iOS compatibility
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test --package-path Packages/BakiCore
+      - name: Type-check BakiCore against the iOS Simulator SDK
+        run: |
+          xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            -target arm64-apple-ios16.0-simulator -module-name BakiCore \
+            Packages/BakiCore/Sources/BakiCore/*.swift
+      - name: Build, verify local signature and run Mac self-tests
+        run: bash build.sh

@@ -1,27 +1,5 @@
+import BakiCore
 import Cocoa
-
-struct Year {
-  let now: Date, cal: Calendar, span: DateInterval
-  let index: Int, count: Int, offset: Int
-  var columns: Int { (count + offset + 6) / 7 }
-  init(_ d: Date, _ c: Calendar = localCalendar) {
-    now = d
-    cal = c
-    span = c.dateInterval(of: .year, for: d)!
-    index = c.ordinality(of: .day, in: .year, for: d)! - 1
-    count = c.range(of: .day, in: .year, for: d)!.count
-    offset = (c.component(.weekday, from: span.start) + 5) % 7
-  }
-  func date(_ i: Int) -> Date {
-    if i == index { return now }
-    let day = cal.date(byAdding: .day, value: i, to: span.start)!
-    return cal.date(
-      bySettingHour: cal.component(.hour, from: now), minute: cal.component(.minute, from: now),
-      second: cal.component(.second, from: now), of: day, matchingPolicy: .nextTime,
-      repeatedTimePolicy: .first, direction: .forward) ?? day
-  }
-
-}
 
 // The panel draws the label with its number so both share the same transition.
 final class PerspectiveButton: NSButton {
@@ -98,24 +76,11 @@ final class Almanac: NSView, NSViewToolTipOwner {
   }
   var rollover: Double?
   var phase: Double = 0
-  static func relative(_ date: Date, to now: Date, calendar c: Calendar) -> String {
-    let n = c.dateComponents([.day], from: c.startOfDay(for: now), to: c.startOfDay(for: date)).day!
-    switch n {
-    case 0: return "Today"
-    case -1: return "Yesterday"
-    case 1: return "Tomorrow"
-    default:
-      let weeks = abs(n) >= 14 && n % 7 == 0
-      let value = weeks ? abs(n) / 7 : abs(n)
-      let amount = "\(value) " + (weeks ? "weeks" : "days")
-      return n < 0 ? amount + " ago" : "In " + amount
-    }
-  }
   var showsRelative: Bool {
     anchor == nil && (hover == nil ? pin != nil : relativeHover)
   }
   var relativeText: String {
-    Self.relative(selection, to: live, calendar: year.cal)
+    relativeDate(selection, to: live, calendar: year.cal)
   }
   @objc func toggleRelativeHover() {
     relativeHover.toggle()
@@ -128,11 +93,6 @@ final class Almanac: NSView, NSViewToolTipOwner {
     expanded = false
     stopMotion()
     today()
-  }
-  static func crossedMidnight(_ old: Year, _ fresh: Year) -> Bool {
-    old.span.end == fresh.span.start && old.cal.timeZone == fresh.cal.timeZone
-      && old.span.end.timeIntervalSince(old.now) <= 65
-      && fresh.now.timeIntervalSince(fresh.span.start) < 2
   }
   func celebrate() {
     remaining = false
@@ -213,21 +173,11 @@ final class Almanac: NSView, NSViewToolTipOwner {
   func shiftYear(_ delta: Int) {
     guard start == nil else { return }
     if rollover != nil { stopMotion() }
-    let c = year.cal
-    let d = selection
-    let y = c.component(.year, from: d) + delta
-    guard (1...9999).contains(y) else { return }
-    let day = preferredDay ?? c.component(.day, from: d)
-    let first = c.date(from: DateComponents(year: y, month: c.component(.month, from: d), day: 1))!
-    let limit = c.range(of: .day, in: .month, for: first)!.count
-    let target = c.date(byAdding: .day, value: min(day, limit) - 1, to: first)!
-    let date =
-      c.date(
-        bySettingHour: c.component(.hour, from: live), minute: c.component(.minute, from: live),
-        second: c.component(.second, from: live), of: target) ?? target
-    year = Year(date, c)
+    guard let shifted = year.shifting(selection, byYears: delta, preferredDay: preferredDay, time: live)
+    else { return }
+    year = shifted.year
     browsing = true
-    preferredDay = day
+    preferredDay = shifted.preferredDay
     pin = year.index
     hover = nil
     anchor = nil
@@ -309,7 +259,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
       return
     }
     let fresh = Year(now)
-    let rolloverDue = Self.crossedMidnight(year, fresh)
+    let rolloverDue = Year.crossedMidnight(year, fresh)
     if fresh.span != year.span {
       pin = nil
       hover = nil
@@ -503,8 +453,6 @@ final class Almanac: NSView, NSViewToolTipOwner {
     let d = selection
     let c = year.cal
     let preview = hover != nil || pin != nil
-    let weekYear = c.component(.yearForWeekOfYear, from: d)
-    let suffix = weekYear == c.component(.year, from: d) ? "" : " of \(weekYear)"
     if let context = NSGraphicsContext.current?.cgContext {
       Wordmark.draw(in: context, at: CGPoint(x: 24, y: 14), width: 38, color: red.cgColor)
     }
@@ -532,7 +480,7 @@ final class Almanac: NSView, NSViewToolTipOwner {
       if phase > 0 { readout(amount.text(remaining: true), left: true, offset: 66 * (1 - mix)) }
     }
     NSGraphicsContext.restoreGraphicsState()
-    let week = "Week \(c.component(.weekOfYear, from: d))" + suffix
+    let week = weekLabel(for: d, calendar: c)
     let date = Self.dateLine(d, c, showTime: showTime)
     text("Day \(selected+1) of \(year.count)", 402, 48, 14, ink, .semibold, true)
     text(week, 402, 67, 12, muted, .medium, true)

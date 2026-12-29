@@ -1,3 +1,4 @@
+import BakiCore
 import Cocoa
 
 struct ClockSettings: Codable {
@@ -24,22 +25,6 @@ func fmt(_ pattern: String, _ date: Date, _ cal: Calendar) -> String {
   formats[key] = f
   return f.string(from: date)
 }
-func progress(_ span: DateInterval, _ d: Date) -> Double {
-  min(1, max(0, d.timeIntervalSince(span.start) / span.duration))
-}
-struct Percentage {
-  let digits: Int, scale: Int, ticks: Int
-  init(_ span: DateInterval, _ date: Date, _ digits: Int) {
-    self.digits = digits
-    let units = [100, 1000, 10000][digits]
-    scale = units
-    ticks = min(units - 1, Int(progress(span, date) * Double(units)))
-  }
-  func text(remaining: Bool = false) -> String {
-    let value = remaining ? scale - ticks : ticks
-    return String(format: "%.*f%%", digits, Double(value) * 100 / Double(scale))
-  }
-}
 func display(_ s: ClockSettings, _ d: Date, _ cal: Calendar, _ compact: Bool) -> (String, Date?) {
   var next: Date?
   func due(_ boundary: Date) { if next == nil || boundary < next! { next = boundary } }
@@ -65,8 +50,7 @@ func display(_ s: ClockSettings, _ d: Date, _ cal: Calendar, _ compact: Bool) ->
     if let end = cal.dateInterval(of: .day, for: d)?.end { due(end) }
   }
   if s.week {
-    let n = cal.component(.weekOfYear, from: d)
-    chunks.append("Week \(n)")
+    chunks.append(weekLabel(for: d, calendar: cal, includeYear: false))
   }
   for (on, unit, label) in [
     (s.yearProgress, Calendar.Component.year, "Year"), (s.dayProgress, .day, "Day"),
@@ -75,17 +59,9 @@ func display(_ s: ClockSettings, _ d: Date, _ cal: Calendar, _ compact: Bool) ->
     let pct = Percentage(span, d, unit == .year ? s.digits : 0)
     let prefix = compact ? (unit == .year ? "" : "D ") : label + ": "
     chunks.append(prefix + pct.text())
-    due(span.start.addingTimeInterval(span.duration * Double(pct.ticks + 1) / Double(pct.scale)))
+    due(pct.nextChange)
   }
   return (chunks.isEmpty ? "baki" : chunks.joined(separator: compact ? "  ·  " : " "), next)
-}
-
-var localCalendar: Calendar {
-  var c = Calendar(identifier: .gregorian)
-  c.firstWeekday = 2
-  c.minimumDaysInFirstWeek = 4
-  c.timeZone = .current
-  return c
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopoverDelegate {
@@ -154,8 +130,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSPopo
             from: DateComponents(year: 2024, month: 2, day: 29, hour: 12))!
           let boundary = Year(leap).span.end
           let december = Year(boundary.addingTimeInterval(-59))
-          precondition(Almanac.crossedMidnight(december, Year(boundary)))
-          precondition(!Almanac.crossedMidnight(december, Year(boundary.addingTimeInterval(60))))
+          precondition(Year.crossedMidnight(december, Year(boundary)))
+          precondition(!Year.crossedMidnight(december, Year(boundary.addingTimeInterval(60))))
           board.update(december.now)
           board.update(boundary)
           precondition(board.year.index == 0 && !board.remaining)
@@ -525,11 +501,11 @@ if CommandLine.arguments.contains("--self-test") {
   precondition(spring.date(spring.index + 1) == date(2026, 3, 8, 3))
   let autumn = Year(date(2026, 10, 31, 1), c)
   precondition(autumn.date(autumn.index + 1) == date(2026, 11, 1).addingTimeInterval(3600))
-  precondition(Almanac.relative(date(2026, 3, 9), to: date(2026, 3, 8), calendar: c) == "Tomorrow")
+  precondition(relativeDate(date(2026, 3, 9), to: date(2026, 3, 8), calendar: c) == "Tomorrow")
   precondition(
-    Almanac.relative(date(2026, 11, 1), to: date(2026, 11, 2), calendar: c) == "Yesterday")
+    relativeDate(date(2026, 11, 1), to: date(2026, 11, 2), calendar: c) == "Yesterday")
   precondition(
-    Almanac.relative(date(2026, 12, 31), to: date(2027, 1, 2), calendar: c) == "2 days ago")
+    relativeDate(date(2026, 12, 31), to: date(2027, 1, 2), calendar: c) == "2 days ago")
   let data = try! JSONEncoder().encode(s)
   let decoded = try! JSONDecoder().decode(ClockSettings.self, from: data)
   precondition(decoded.tenths && decoded.showsPanelTime && decoded.usesNeel)

@@ -70,6 +70,8 @@ The build script compiles and signs the app locally, then runs the built-in test
 
 </details>
 
+The shared calendar engine runs on Linux and macOS with Swift 6. See [development and testing](AGENTS.md) for the package tests and Apple platform checks.
+
 ## Inside the icon
 
 <img src="screenshots/baki-icon.png" width="128" alt="An ivory বাকি wordmark on indigo, with seven marks below it.">

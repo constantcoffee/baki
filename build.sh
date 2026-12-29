@@ -14,7 +14,15 @@ case "${1:-preview}" in
   *) echo "Unknown build mode" >&2; exit 1 ;;
 esac
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "${TMPDIR:-/tmp}/SubClockModules"
-xcrun swiftc main.swift Almanac.swift Wordmark.swift -O -target arm64-apple-macosx13.0 -module-cache-path "${TMPDIR:-/tmp}/SubClockModules" -framework Cocoa -o "$APP/Contents/MacOS/baki"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Use the package sources directly so local builds need only Command Line Tools.
+flags=(-O -target arm64-apple-macosx13.0 -module-cache-path "${TMPDIR:-/tmp}/SubClockModules")
+xcrun swiftc "${flags[@]}" -emit-library -static -emit-module -module-name BakiCore \
+  -emit-module-path "$tmp/BakiCore.swiftmodule" Packages/BakiCore/Sources/BakiCore/*.swift \
+  -o "$tmp/libBakiCore.a"
+xcrun swiftc "${flags[@]}" main.swift Almanac.swift Wordmark.swift -I "$tmp" \
+  "$tmp/libBakiCore.a" -framework Cocoa -o "$APP/Contents/MacOS/baki"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -31,8 +39,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 xcrun swiftc Icon.swift Wordmark.swift -module-cache-path "${TMPDIR:-/tmp}/SubClockModules" -o "$tmp/icon"
 mkdir "$tmp/baki.iconset"
 "$tmp/icon" "$tmp/baki.iconset"
